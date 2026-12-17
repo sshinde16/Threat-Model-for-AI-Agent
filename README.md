@@ -1,7 +1,7 @@
 # Threat Model: AI Customer-Support Agent on AWS
 
 A threat model, written as code, for an LLM-powered customer-support agent that can look up orders,
-issue refunds and open tickets for a fictional SaaS company, **Acme Cloud**.
+issue refunds and open tickets for a fictional SaaS company, **ABC Cloud**.
 
 The project covers **network and edge security** (CloudFront, AWS WAF, VPC segmentation),
 **application and identity security** (Cognito, session handling, IDOR), **logging and detection**,
@@ -82,5 +82,5 @@ See [`THREAT_REPORT.md`](THREAT_REPORT.md) for the full register.
 
 ## Scope note
 
-Acme Cloud and its architecture are fictional. They were designed to be realistic for a mid-size
+ABC Cloud and its architecture are fictional. They were designed to be realistic for a mid-size
 SaaS company and are used here only to demonstrate the method.
