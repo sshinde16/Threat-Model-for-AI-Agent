@@ -1,8 +1,8 @@
-# System Overview: Acme Cloud "HelpDesk AI"
+# System Overview: ABC Cloud "HelpDesk AI"
 
 ## 1. What it does
 
-HelpDesk AI is a chat assistant embedded in the Acme Cloud customer portal. A signed-in customer can ask it to:
+HelpDesk AI is a chat assistant embedded in the ABC Cloud customer portal. A signed-in customer can ask it to:
 
 - answer product questions (retrieval from the knowledge base)
 - look up their own orders and invoices
@@ -39,7 +39,7 @@ flowchart LR
         COG[Cognito]
     end
 
-    subgraph VPC["TB2: Acme VPC (private subnets)"]
+    subgraph VPC["TB2: ABC VPC (private subnets)"]
         ALB[ALB]
         API[Agent API<br/>ECS Fargate]
         ORD[(Orders DB<br/>RDS)]
