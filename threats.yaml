@@ -1,0 +1,306 @@
+# Threat register for Acme Cloud HelpDesk AI
+# Scoring: risk = likelihood (1-5) x impact (1-5). High >= 15, Medium 8-14, Low <= 7
+# Status values: open | in-progress | mitigated | accepted
+# Mitigation status values: implemented | planned
+
+system: Acme Cloud HelpDesk AI
+version: "1.0"
+last_reviewed: "2026-12-16"
+
+threats:
+  - id: T01
+    title: Direct prompt injection to bypass refund policy
+    stride: [Tampering, Elevation of Privilege]
+    component: Agent API -> Refund API
+    boundary: TB3
+    description: >
+      A customer tells the agent to ignore its instructions and issue a refund
+      above the policy limit, or for an order that isn't eligible.
+    likelihood: 4
+    impact: 4
+    references: [OWASP-LLM01, OWASP-LLM06]
+    status: mitigated
+    mitigations:
+      - {control: "Refund API enforces amount cap and eligibility server-side, independent of the agent", status: implemented}
+      - {control: "Refunds above $100 are queued for human approval in the admin console", status: implemented}
+      - {control: "Tool-call arguments validated against a strict JSON schema", status: implemented}
+
+  - id: T02
+    title: Indirect prompt injection through knowledge-base or ticket content
+    stride: [Tampering]
+    component: Knowledge base / Ticketing SaaS
+    boundary: TB4
+    description: >
+      Hidden instructions are planted in a KB article or ticket comment. They are retrieved
+      into the model's context and steer the agent into unintended tool calls.
+    likelihood: 3
+    impact: 4
+    references: [OWASP-LLM01, OWASP-LLM08]
+    status: in-progress
+    mitigations:
+      - {control: "Only authenticated staff can write to the KB; changes are peer-reviewed", status: implemented}
+      - {control: "Retrieved content wrapped and labelled as data, not instructions", status: implemented}
+      - {control: "Scan ingested documents for injection patterns before indexing", status: planned}
+
+  - id: T03
+    title: Cross-customer data disclosure via order lookup
+    stride: [Information Disclosure]
+    component: Agent API -> Orders DB
+    boundary: TB3
+    description: >
+      An attacker asks the agent to "look up order 10423". If the tool trusts the
+      customer or order ID chosen by the model, it returns another customer's data (an IDOR through the agent).
+    likelihood: 4
+    impact: 5
+    references: [OWASP-LLM02, OWASP-LLM06]
+    status: mitigated
+    mitigations:
+      - {control: "Orders tool takes customer_id from the verified Cognito JWT, never from model arguments", status: implemented}
+      - {control: "Database queries always filter on the session's customer_id (row-level security in PostgreSQL)", status: implemented}
+
+  - id: T04
+    title: System prompt leakage
+    stride: [Information Disclosure]
+    component: LLM
+    boundary: TB3
+    description: >
+      An attacker extracts the system prompt and tool definitions, learning internal
+      logic and tool names that help them plan further attacks.
+    likelihood: 4
+    impact: 2
+    references: [OWASP-LLM07]
+    status: accepted
+    mitigations:
+      - {control: "No secrets, credentials or internal URLs in the system prompt", status: implemented}
+      - {control: "Security controls never rely on the prompt staying secret", status: implemented}
+
+  - id: T05
+    title: Theft of database or API credentials from the workload
+    stride: [Information Disclosure, Elevation of Privilege]
+    component: Agent API (ECS Fargate)
+    boundary: TB2
+    description: >
+      Credentials stored in environment variables, images or code are exposed through a
+      bug, a debug endpoint or a leaked container image.
+    likelihood: 2
+    impact: 5
+    references: [ATTACK-T1552]
+    status: mitigated
+    mitigations:
+      - {control: "Credentials kept in Secrets Manager with automatic rotation", status: implemented}
+      - {control: "ECS task IAM roles instead of long-lived access keys", status: implemented}
+      - {control: "Secret scanning in CI and the container registry", status: implemented}
+
+  - id: T06
+    title: Account takeover via credential stuffing
+    stride: [Spoofing]
+    component: Cognito sign-in
+    boundary: TB1
+    description: >
+      Automated login attempts with breached credentials take over customer accounts.
+      The attacker then uses the agent to view orders or request refunds.
+    likelihood: 4
+    impact: 4
+    references: [ATTACK-T1110]
+    status: mitigated
+    mitigations:
+      - {control: "AWS WAF rate-based rule and Bot Control on the sign-in path", status: implemented}
+      - {control: "Cognito advanced security: compromised-credential detection and adaptive auth", status: implemented}
+      - {control: "MFA required before refunds are allowed", status: implemented}
+
+  - id: T07
+    title: XSS through rendered model output in the chat widget
+    stride: [Tampering, Spoofing]
+    component: Chat widget
+    boundary: TB1
+    description: >
+      The model is induced to emit HTML or JavaScript (or a markdown image that leaks data
+      through its URL). The widget renders it, and it runs in the customer's session.
+    likelihood: 3
+    impact: 4
+    references: [OWASP-LLM05]
+    status: mitigated
+    mitigations:
+      - {control: "Model output rendered as escaped text; markdown sanitized, external images blocked", status: implemented}
+      - {control: "Strict Content-Security-Policy; session cookies are HttpOnly and SameSite", status: implemented}
+
+  - id: T08
+    title: Denial of wallet via token flooding
+    stride: [Denial of Service]
+    component: Agent API -> LLM
+    boundary: TB3
+    description: >
+      Bots or abusive users send long or looping requests that drive up model
+      spend and exhaust the service quota.
+    likelihood: 4
+    impact: 3
+    references: [OWASP-LLM10, ATTACK-T1499]
+    status: in-progress
+    mitigations:
+      - {control: "Per-user and per-IP rate limits (WAF rate-based rules)", status: implemented}
+      - {control: "Max input/output tokens and max tool-call iterations per turn", status: implemented}
+      - {control: "AWS Budgets alarm and automatic throttling at 80% of the monthly budget", status: planned}
+
+  - id: T09
+    title: Volumetric and application-layer DDoS
+    stride: [Denial of Service]
+    component: CloudFront / ALB
+    boundary: TB1
+    description: >
+      A network-layer or HTTP flood makes the portal and agent unavailable.
+    likelihood: 3
+    impact: 3
+    references: [ATTACK-T1498]
+    status: mitigated
+    mitigations:
+      - {control: "CloudFront + Shield Standard absorb L3/L4 floods", status: implemented}
+      - {control: "WAF rate-based rules and geo/IP reputation lists for L7", status: implemented}
+      - {control: "ALB accepts traffic only from CloudFront (managed prefix list + secret header)", status: implemented}
+
+  - id: T10
+    title: Refunds cannot be attributed to a user or conversation
+    stride: [Repudiation]
+    component: Agent API audit logging
+    boundary: TB6
+    description: >
+      A customer disputes a refund, or a fraudulent refund is found, and there's no record
+      linking the action to a user, a session and the prompt that triggered it.
+    likelihood: 3
+    impact: 4
+    references: []
+    status: open
+    mitigations:
+      - {control: "Structured audit event per tool call: user ID, session ID, conversation ID, tool, arguments, result", status: planned}
+      - {control: "Audit events shipped to the log-archive account with S3 Object Lock", status: planned}
+
+  - id: T11
+    title: Logs disabled or altered after a compromise
+    stride: [Repudiation, Tampering]
+    component: CloudTrail / log pipeline
+    boundary: TB6
+    description: >
+      An attacker with a compromised role stops CloudTrail or deletes logs to hide
+      their activity.
+    likelihood: 2
+    impact: 4
+    references: [ATTACK-T1562.008]
+    status: mitigated
+    mitigations:
+      - {control: "Organization trail plus an SCP that denies cloudtrail:StopLogging and DeleteTrail", status: implemented}
+      - {control: "Logs written to a separate log-archive account with Object Lock", status: implemented}
+      - {control: "SIEM alert on any logging-configuration change", status: implemented}
+
+  - id: T12
+    title: Customer PII sent to and retained by the model provider
+    stride: [Information Disclosure]
+    component: Agent API -> LLM
+    boundary: TB3
+    description: >
+      Prompts carry PII or payment details to the model provider, which creates
+      privacy and compliance exposure.
+    likelihood: 3
+    impact: 4
+    references: [OWASP-LLM02]
+    status: in-progress
+    mitigations:
+      - {control: "Bedrock accessed over a VPC endpoint; provider terms exclude training on prompts", status: implemented}
+      - {control: "Payment card data never passed to the agent (tokenized in the payments system)", status: implemented}
+      - {control: "PII redaction step before prompts are sent", status: planned}
+
+  - id: T13
+    title: Knowledge-base poisoning causes wrong answers to customers
+    stride: [Tampering]
+    component: Knowledge base
+    boundary: TB2
+    description: >
+      Incorrect or malicious content in the KB leads the agent to give customers wrong
+      security or billing guidance.
+    likelihood: 2
+    impact: 3
+    references: [OWASP-LLM04, OWASP-LLM09]
+    status: open
+    mitigations:
+      - {control: "Article versioning with owner sign-off and periodic review", status: planned}
+      - {control: "Agent cites the source article in every answer", status: implemented}
+
+  - id: T14
+    title: Lateral movement from a compromised agent task
+    stride: [Elevation of Privilege]
+    component: VPC / ECS / IAM
+    boundary: TB2
+    description: >
+      After code execution in the agent container, the attacker pivots to the
+      database, the payments network or other AWS resources.
+    likelihood: 2
+    impact: 5
+    references: [ATTACK-T1078]
+    status: mitigated
+    mitigations:
+      - {control: "Private subnets; security groups allow only the required ports between tiers", status: implemented}
+      - {control: "Least-privilege task role scoped to specific secrets and resources", status: implemented}
+      - {control: "Egress allow-list on the NAT; GuardDuty Runtime Monitoring on ECS", status: implemented}
+
+  - id: T15
+    title: Unauthorized access to the admin console
+    stride: [Spoofing, Elevation of Privilege]
+    component: Admin console
+    boundary: TB5
+    description: >
+      An attacker uses phished staff credentials to approve refunds or read conversations.
+    likelihood: 2
+    impact: 5
+    references: [ATTACK-T1078]
+    status: mitigated
+    mitigations:
+      - {control: "SSO with phishing-resistant MFA (FIDO2)", status: implemented}
+      - {control: "Console reachable only through corporate VPN/ZTNA", status: implemented}
+      - {control: "Two-person approval for refunds above $1,000", status: implemented}
+
+  - id: T16
+    title: Spoofed webhook from the ticketing SaaS
+    stride: [Spoofing, Tampering]
+    component: Webhook endpoint
+    boundary: TB4
+    description: >
+      An attacker posts fake ticket-update webhooks that inject content into
+      conversations or trigger workflows.
+    likelihood: 3
+    impact: 3
+    references: []
+    status: open
+    mitigations:
+      - {control: "Verify HMAC signature and timestamp on every webhook", status: planned}
+      - {control: "Restrict the webhook path to the vendor's published IP ranges in WAF", status: planned}
+
+  - id: T17
+    title: Compromised third-party dependency
+    stride: [Tampering]
+    component: Agent API build pipeline
+    boundary: TB2
+    description: >
+      A malicious or hijacked Python package (an agent framework, a tokenizer) runs code
+      inside the agent with all of its permissions.
+    likelihood: 3
+    impact: 4
+    references: [OWASP-LLM03]
+    status: in-progress
+    mitigations:
+      - {control: "Dependencies pinned with hashes; Dependabot and SCA scanning in CI", status: implemented}
+      - {control: "SBOM generated and stored for every release", status: planned}
+
+  - id: T18
+    title: Excessive agency in agent tools
+    stride: [Elevation of Privilege]
+    component: Agent tool set
+    boundary: TB3
+    description: >
+      The agent has more tools and permissions than it needs (for example, closing accounts
+      or changing email addresses). A single bad tool call can cause serious harm.
+    likelihood: 3
+    impact: 5
+    references: [OWASP-LLM06]
+    status: mitigated
+    mitigations:
+      - {control: "Removed close-account and change-email tools; those flows stay in the portal", status: implemented}
+      - {control: "State-changing tools need an explicit confirmation click from the user", status: implemented}
+      - {control: "Each tool runs with its own narrowly scoped credentials", status: implemented}

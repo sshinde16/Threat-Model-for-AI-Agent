@@ -1,0 +1,24 @@
+name: Threat model check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Run tests
+        run: pytest -q
+      - name: Validate register and gate on open High risks
+        run: python tools/generate_report.py --fail-on-open-high
+      - name: Check THREAT_REPORT.md is up to date
+        run: git diff --exit-code THREAT_REPORT.md || (echo "Run tools/generate_report.py and commit the result" && exit 1)
