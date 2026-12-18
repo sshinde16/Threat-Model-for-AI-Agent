@@ -1,9 +1,9 @@
-# Threat register for Acme Cloud HelpDesk AI
+# Threat register for ABC Cloud HelpDesk AI
 # Scoring: risk = likelihood (1-5) x impact (1-5). High >= 15, Medium 8-14, Low <= 7
 # Status values: open | in-progress | mitigated | accepted
 # Mitigation status values: implemented | planned
 
-system: Acme Cloud HelpDesk AI
+system: ABC Cloud HelpDesk AI
 version: "1.0"
 last_reviewed: "2026-12-16"
 
