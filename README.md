@@ -1,5 +1,6 @@
 # Threat Model: AI Customer-Support Agent on AWS
 
+Note: This is a ractice model. Initial draft created with AI assistance, then reviewed and extended by me."
 A threat model, written as code, for an LLM-powered customer-support agent that can look up orders,
 issue refunds and open tickets for a fictional SaaS company, **ABC Cloud**.
 
